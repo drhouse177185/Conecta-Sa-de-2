@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conecta Saúde</title>
+    
+    <!-- Tailwind CSS (Estilização) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Bibliotecas para PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <!-- Ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Container invisível para geração do PDF */
+        #pdf-content-wrapper {
+            position: absolute;
+            left: -9999px;
+            top: 0;
+            width: 794px; /* Largura A4 padrão web */
+            z-index: -50;
+        }
+        /* Estilos específicos para o relatório PDF (Layout Profissional) */
+        .pdf-report { 
+            width: 794px; 
+            padding: 40px; 
+            margin: 0; 
+            background-color: #ffffff; 
+            font-size: 12px; 
+            line-height: 1.5; 
+            color: #333; 
+            font-family: 'Helvetica', sans-serif;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Card Principal da Aplicação -->
+    <div class="w-full max-w-4xl bg-white shadow-xl rounded-2xl overflow-hidden relative">
+        
+        <!-- Loader Global -->
+        <div id="global-loader" class="hidden absolute inset-0 bg-white/80 z-50 flex flex-col items-center justify-center">
+            <i class="fa-solid fa-circle-notch fa-spin text-4xl text-blue-600 mb-4"></i>
+            <p class="text-gray-600 font-medium" id="loader-text">Processando...</p>
+        </div>
+
+        <!-- Cabeçalho -->
+        <header class="bg-blue-900 text-white p-8 text-center">
+            <h1 class="text-3xl font-bold mb-2"><i class="fa-solid fa-heart-pulse mr-2"></i>Conecta Saúde</h1>
+            <p class="text-blue-200">Acompanhamento e prevenção para quem você ama.</p>
+        </header>
+
+        <!-- Feedback de Ações (Alertas) -->
+        <div id="feedback-container" class="hidden p-4 m-4 rounded-lg text-sm font-medium text-center"></div>
+
+        <!-- 1. TELA DE LOGIN -->
+        <div id="auth-view" class="p-8 sm:p-12">
+            <div class="max-w-md mx-auto">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">Acesse sua Conta</h2>
+                
+                <form id="login-form" class="space-y-4" onsubmit="event.preventDefault(); handleEmailLogin();">
+                    <!-- E-mail -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">E-mail</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
+                                <i class="fa-solid fa-envelope"></i>
+                            </span>
+                            <!-- Valor pré-preenchido para facilitar o teste -->
+                            <input type="email" id="email" class="pl-10 block w-full rounded-lg border-gray-300 border p-2.5 focus:ring-blue-500 focus:border-blue-500" placeholder="seu@email.com" value="drtiago.barros@gmail.com">
+                        </div>
+                    </div>
+                    
+                    <!-- Senha -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Senha</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
+                                <i class="fa-solid fa-lock"></i>
+                            </span>
+                            <input type="password" id="password" class="pl-10 block w-full rounded-lg border-gray-300 border p-2.5 focus:ring-blue-500 focus:border-blue-500" placeholder="******" value="123456">
+                        </div>
+                    </div>
+
+                    <!-- Botão Entrar -->
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md">
+                        Entrar / Cadastrar
+                    </button>
+                    
+                    <!-- Divisor -->
+                    <div class="relative flex py-2 items-center">
+                        <div class="flex-grow border-t border-gray-300"></div>
+                        <span class="flex-shrink-0 mx-4 text-gray-400 text-xs">OU ENTRE COM</span>
+                        <div class="flex-grow border-t border-gray-300"></div>
+                    </div>
+
+                    <!-- Botão Google -->
+                    <button type="button" onclick="handleGoogleLogin()" class="w-full flex items-center justify-center bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold py-3 px-4 rounded-lg transition duration-200 shadow-sm">
+                        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" class="w-5 h-5 mr-3" alt="Google">
+                        Google
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 2. TELA DO QUESTIONÁRIO -->
+        <div id="app-view" class="hidden">
+            <!-- Barra de Usuário -->
+            <div class="bg-gray-100 px-6 py-3 flex justify-between items-center border-b">
+                <span id="user-display" class="text-sm text-gray-600 font-medium flex items-center">
+                    <i class="fa-solid fa-user mr-2"></i>Usuário
+                </span>
+                <button onclick="handleLogout()" class="text-xs bg-red-100 text-red-600 hover:bg-red-200 px-3 py-1 rounded-full transition">Sair</button>
+            </div>
+
+            <div class="p-6 sm:p-10">
+                <form id="health-form" class="space-y-6">
+                    
+                    <!-- Seção 1: Dados Pessoais -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Nome Completo</label>
+                            <input type="text" id="nome" required class="w-full rounded-lg border-gray-300 border p-2 focus:ring-blue-500">
+                        </div>
+                        <div class="flex gap-4">
+                            <div class="w-1/2">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Idade</label>
+                                <input type="number" id="idade" required min="0" max="120" class="w-full rounded-lg border-gray-300 border p-2 focus:ring-blue-500">
+                            </div>
+                            <div class="w-1/2">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Sexo</label>
+                                <select id="sexo" class="w-full rounded-lg border-gray-300 border p-2 focus:ring-blue-500">
+                                    <option value="M">Masculino</option>
+                                    <option value="F">Feminino</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Seção 2: Histórico Médico -->
+                    <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                        <p class="font-medium text-blue-900 mb-3">Histórico de Saúde</p>
+                        
+                        <div class="mb-4">
+                            <label class="block text-sm text-gray-700 mb-2">Faz uso contínuo de medicamentos?</label>
+                            <div class="flex gap-4">
+                                <label class="inline-flex items-center bg-white px-4 py-2 rounded-lg border cursor-pointer hover:bg-gray-50">
+                                    <input type="radio" name="meds" value="S" class="text-blue-600" onchange="toggleDiseaseSection(true)">
+                                    <span class="ml-2">Sim</span>
+                                </label>
+                                <label class="inline-flex items-center bg-white px-4 py-2 rounded-lg border cursor-pointer hover:bg-gray-50">
+                                    <input type="radio" name="meds" value="N" class="text-blue-600" checked onchange="toggleDiseaseSection(false)">
+                                    <span class="ml-2">Não</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="disease-section" class="hidden mt-4 pl-4 border-l-4 border-blue-300 transition-all">
+                            <p class="text-sm text-gray-600 mb-2">Selecione as condições diagnosticadas:</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <label class="flex items-center space-x-2"><input type="checkbox" value="Hipertensão" class="rounded text-blue-600"><span>Hipertensão</span></label>
+                                <label class="flex items-center space-x-2"><input type="checkbox" value="Diabetes" class="rounded text-blue-600"><span>Diabetes</span></label>
+                                <label class="flex items-center space-x-2"><input type="checkbox" value="Cardiopatia" class="rounded text-blue-600"><span>Cardiopatia</span></label>
+                                <label class="flex items-center space-x-2"><input type="checkbox" value="Doença Renal Crônica" class="rounded text-blue-600"><span>Doença Renal</span></label>
+                                <label class="flex items-center space-x-2"><input type="checkbox" value="Doenças vasculares" class="rounded text-blue-600"><span>Doenças Vasculares</span></label>
+                                <label class="flex items-center space-x-2"><input type="checkbox" value="Doenças Abdominais" class="rounded text-blue-600"><span>Doenças Abdominais</span></label>
+                                
+                                <!-- Opção Outras -->
+                                <label class="flex items-center space-x-2">
+                                    <input type="checkbox" value="Outras" id="check-outras" class="rounded text-blue-600" onchange="document.getElementById('input-outras-container').classList.toggle('hidden')">
+                                    <span>Outras</span>
+                                </label>
+                            </div>
+                            <!-- Input para 'Outras' -->
+                            <div id="input-outras-container" class="hidden mt-2">
+                                <input type="text" id="outras_doencas_info" class="w-full rounded-lg border-gray-300 border p-2 text-sm" placeholder="Especifique outras condições...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Últimos exames de rotina</label>
+                        <select id="last-exams" class="w-full rounded-lg border-gray-300 border p-2 focus:ring-blue-500">
+                            <option value="1">Menos de 6 meses</option>
+                            <option value="2">Entre 6 meses e 1 ano</option>
+                            <option value="3">Mais de 1 ano</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition transform hover:-translate-y-0.5">
+                        Gerar Protocolo (Visualizar e Baixar)
+                    </button>
+                </form>
+
+                <!-- RESULTADOS -->
+                <div id="results-container" class="hidden mt-10 pt-8 border-t-2 border-dashed border-gray-300">
+                    <div class="text-center mb-8">
+                        <div class="inline-block p-3 rounded-full bg-green-100 text-green-600 mb-3">
+                            <i class="fa-solid fa-check-double text-2xl"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold text-gray-800">Protocolo Gerado</h3>
+                        <p class="text-gray-500 text-sm" id="save-status">Pronto para download.</p>
+                    </div>
+
+                    <!-- Resumo do Paciente -->
+                    <div class="bg-white p-4 rounded-lg border border-gray-200 mb-6 shadow-sm">
+                        <h4 class="font-bold text-gray-700 border-b pb-2 mb-2">Resumo do Perfil</h4>
+                        <div id="patient-summary" class="text-sm text-gray-600"></div>
+                    </div>
+
+                    <!-- Listas de Exames -->
+                    <div class="space-y-6">
+                        <!-- Laboratoriais -->
+                        <div id="lab-list-container" class="bg-blue-50 rounded-xl p-5 border border-blue-100">
+                            <h4 class="flex items-center font-bold text-blue-800 mb-4">
+                                <i class="fa-solid fa-flask mr-2"></i>Exames Laboratoriais
+                            </h4>
+                            <ul id="lab-list" class="space-y-2 text-sm text-gray-700"></ul>
+                        </div>
+
+                        <!-- Imagem -->
+                        <div id="img-list-container" class="bg-purple-50 rounded-xl p-5 border border-purple-100">
+                            <h4 class="flex items-center font-bold text-purple-800 mb-4">
+                                <i class="fa-solid fa-x-ray mr-2"></i>Imagem e Procedimentos
+                            </h4>
+                            <ul id="img-list" class="space-y-2 text-sm text-gray-700"></ul>
+                        </div>
+                        
+                        <!-- Outras Condutas -->
+                        <div id="outros-list-container" class="bg-gray-50 rounded-xl p-5 border border-gray-200 hidden">
+                            <h4 class="flex items-center font-bold text-gray-800 mb-4">
+                                <i class="fa-solid fa-file-medical mr-2"></i>Outras Condutas
+                            </h4>
+                            <ul id="outros-list" class="space-y-2 text-sm text-gray-700"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Ações (Botões) -->
+                    <div class="mt-8 flex flex-col sm:flex-row justify-end gap-3">
+                        <button onclick="generatePDFs()" id="btn-pdf" class="flex-1 sm:flex-none bg-gray-700 hover:bg-gray-800 text-white px-6 py-3 rounded-lg font-medium transition flex items-center justify-center">
+                            <i class="fa-solid fa-file-pdf mr-2"></i> Baixar PDFs
+                        </button>
+                        <button onclick="simulateCESS()" class="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg font-medium transition flex items-center justify-center">
+                            <i class="fa-solid fa-file-signature mr-2"></i> Assinar Digitalmente
+                        </button>
+                    </div>
+                    
+                    <!-- Feedback da Assinatura -->
+                    <div id="cess-feedback" class="mt-4 hidden bg-gray-900 text-green-400 p-4 rounded-lg font-mono text-xs overflow-y-auto max-h-40"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Container invisível para HTML2Canvas -->
+    <div id="pdf-content-wrapper"></div>
+
+    <!-- ----------------------------------------------------------- -->
+    <!-- LÓGICA JAVASCRIPT (FIREBASE + MÉDICA + PDF) -->
+    <!-- ----------------------------------------------------------- -->
+    <script type="module">
+        // Importações do Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // CONFIGURAÇÃO FIREBASE (CONECTA SAÚDE)
+        const firebaseConfig = {
+            apiKey: "AIzaSyD5eMzJ2e2d7Uh1HGR07B6PuopdwAudsqM",
+            authDomain: "conecta-saude-d305c.firebaseapp.com",
+            projectId: "conecta-saude-d305c",
+            storageBucket: "conecta-saude-d305c.firebasestorage.app",
+            messagingSenderId: "928948120422",
+            appId: "1:928948120422:web:fe0656f0baea5056ab36a7",
+            measurementId: "G-DTB8DTQKBQ"
+        };
+
+        let app, auth, db, analytics;
+        let currentUser = null;
+
+        // Inicialização do Firebase
+        try {
+            app = initializeApp(firebaseConfig);
+            analytics = getAnalytics(app); 
+            auth = getAuth(app);
+            db = getFirestore(app);
+            console.log("Firebase conectado com sucesso!");
+        } catch (e) {
+            console.error("Erro ao conectar Firebase:", e);
+        }
+
+        // --- FUNÇÕES DE LOGIN ---
+        window.handleGoogleLogin = async () => {
+            if (!auth) return alert("Erro na configuração do Firebase.");
+            toggleLoader(true);
+            const provider = new GoogleAuthProvider();
+            try {
+                await signInWithPopup(auth, provider);
+            } catch (error) {
+                console.error(error);
+                let msg = "Erro no login Google: " + error.message;
+                if (error.code === 'auth/unauthorized-domain') {
+                    const currentDomain = window.location.hostname;
+                    msg = `Domínio não autorizado: "${currentDomain}". Adicione este domínio no Firebase Console.`;
+                }
+                showFeedback(msg, 'error');
+                toggleLoader(false);
+            }
+        };
+
+        window.handleEmailLogin = async () => {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            // LOGIN DE ADMINISTRAÇÃO (BACKDOOR PARA TESTES)
+            if (email === "drtiago.barros@gmail.com" && password === "123456") {
+                simularLoginSucesso({ 
+                    email: "drtiago.barros@gmail.com", 
+                    displayName: "Dr. Tiago Barros", 
+                    photoURL: "https://ui-avatars.com/api/?name=Tiago+Barros&background=0D8ABC&color=fff",
+                    uid: "admin-local-123"
+                });
+                return;
+            }
+
+            if (!auth) {
+                if(email) simularLoginSucesso({ email: email, displayName: email.split('@')[0], photoURL: null });
+                else showFeedback("Digite um email", 'error');
+                return;
+            }
+
+            if (!email || !password) return showFeedback("Preencha email e senha", 'error');
+            toggleLoader(true);
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (error) {
+                // Se falhar login, tenta criar conta automaticamente
+                if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found') {
+                    try {
+                        await createUserWithEmailAndPassword(auth, email, password);
+                        showFeedback("Conta criada com sucesso!", 'success');
+                    } catch (createError) {
+                        showFeedback("Erro ao criar/entrar: " + createError.message, 'error');
+                        toggleLoader(false);
+                    }
+                } else {
+                    showFeedback("Erro: " + error.message, 'error');
+                    toggleLoader(false);
+                }
+            }
+        };
+
+        window.handleLogout = async () => {
+            if (auth) await signOut(auth);
+            else { currentUser = null; updateAuthUI(null); }
+        };
+
+        // Observador de estado de autenticação
+        if (auth) {
+            onAuthStateChanged(auth, (user) => {
+                toggleLoader(false);
+                currentUser = user ? user : null;
+                updateAuthUI(user);
+                if (user && user.displayName) document.getElementById('nome').value = user.displayName;
+            });
+        }
+
+        // Funções auxiliares de UI
+        function simularLoginSucesso(userMock) {
+            currentUser = userMock;
+            updateAuthUI(userMock);
+            document.getElementById('nome').value = userMock.displayName;
+            showFeedback("Login realizado com sucesso!", 'success');
+        }
+
+        function updateAuthUI(user) {
+            if (user) {
+                document.getElementById('auth-view').classList.add('hidden');
+                document.getElementById('app-view').classList.remove('hidden');
+                const photo = user.photoURL || 'https://ui-avatars.com/api/?name=' + (user.email || 'U');
+                document.getElementById('user-display').innerHTML = `
+                    <img src="${photo}" class="w-6 h-6 rounded-full inline mr-2 border border-gray-300"> 
+                    <span class="truncate max-w-[150px]">${user.displayName || user.email}</span>
+                `;
+            } else {
+                document.getElementById('app-view').classList.add('hidden');
+                document.getElementById('auth-view').classList.remove('hidden');
+                document.getElementById('health-form').reset();
+                document.getElementById('results-container').classList.add('hidden');
+            }
+        }
+
+        // --- SALVAMENTO NO BANCO DE DADOS ---
+        window.salvarQuestionario = async (dados) => {
+            // Se não houver BD ou for o Admin Local (que não tem permissão no Firebase real), não salva
+            if (!db || !currentUser || currentUser.uid === 'admin-local-123') return;
+
+            try {
+                const docRef = await addDoc(collection(db, "questionarios"), {
+                    userId: currentUser.uid,
+                    userEmail: currentUser.email,
+                    pacienteNome: dados.nome,
+                    idade: dados.idade,
+                    sexo: dados.sexo,
+                    condicoes: dados.doencas_info_display,
+                    dataCriacao: serverTimestamp()
+                });
+                console.log("Documento salvo com ID: ", docRef.id);
+                document.getElementById('save-status').textContent = "Dados salvos e pronto para download.";
+                document.getElementById('save-status').classList.add("text-green-600");
+            } catch (e) {
+                console.error("Erro ao salvar:", e);
+                document.getElementById('save-status').textContent = "Protocolo gerado (Erro ao salvar online).";
+                document.getElementById('save-status').classList.add("text-orange-600");
+            }
+        };
+
+        window.toggleLoader = (show) => {
+            const loader = document.getElementById('global-loader');
+            if(show) loader.classList.remove('hidden');
+            else loader.classList.add('hidden');
+        };
+
+        window.showFeedback = (msg, type) => {
+            const el = document.getElementById('feedback-container');
+            el.textContent = msg;
+            let bgClass = type === 'error' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700';
+            el.className = `p-4 m-4 rounded-lg text-sm font-medium text-center ${bgClass}`;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 5000);
+        };
+
+        window.toggleDiseaseSection = (show) => {
+            const section = document.getElementById('disease-section');
+            if(show) section.classList.remove('hidden');
+            else section.classList.add('hidden');
+        };
+    </script>
+
+    <!-- Script Lógica Médica e Geração de PDF -->
+    <script>
+        const { jsPDF } = window.jspdf;
+        let lastPatientData = null;
+        let lastCategorizedPack = null;
+
+        // --- LÓGICA DE GERAÇÃO DE HTML PARA PDF ---
+        function buildReportHtml(type, patient, exams) {
+            const title = type === 'LAB' ? 'GUIA DE EXAMES LABORATORIAIS' : (type === 'IMG' ? 'GUIA DE EXAMES DE IMAGEM' : 'OUTRAS CONDUTAS');
+            
+            const examListHtml = exams.length > 0
+                ? exams.map(exame => `<div style="margin-bottom: 8px; font-size: 14px; border-bottom: 1px dashed #eee; padding-bottom: 4px;">• ${exame}</div>`).join('')
+                : '<p>Nenhum item nesta categoria.</p>';
+
+            return `
+                <div class="pdf-report" style="font-family: 'Helvetica', sans-serif;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 2px solid #1e3a8a; padding-bottom: 15px; margin-bottom: 25px;">
+                        <div>
+                            <h1 style="color: #1e3a8a; font-size: 22px; margin: 0; font-weight:bold;">SOLICITAÇÃO DE EXAMES</h1>
+                            <p style="font-size: 12px; color: #666; margin-top:5px;">Conecta Saúde - Estratégia de Saúde da Família</p>
+                        </div>
+                        <div style="text-align:right;">
+                            <p style="font-weight:bold; font-size:14px;">Dr. Tiago Fernandes</p>
+                            <p style="font-size:12px;">CRM 177.185</p>
+                        </div>
+                    </div>
+                    
+                    <div style="background-color: #f8fafc; padding: 15px; border-radius: 4px; border: 1px solid #e2e8f0; margin-bottom: 30px;">
+                        <table style="width: 100%; font-size: 13px;">
+                            <tr>
+                                <td style="padding:4px;"><strong style="color:#334155;">Paciente:</strong> ${patient.nome}</td>
+                                <td style="padding:4px;"><strong style="color:#334155;">Idade/Sexo:</strong> ${patient.idade} anos / ${patient.sexo}</td>
+                            </tr>
+                            <tr>
+                                <td colspan="2" style="padding:4px;"><strong style="color:#334155;">Condições Clínicas:</strong> ${patient.doencas_info_display}</td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div style="margin-bottom: 40px;">
+                        <h3 style="background-color: #eff6ff; color: #1e40af; padding: 8px; font-size: 16px; margin-bottom: 15px; border-left: 4px solid #3b82f6;">${title}</h3>
+                        <div style="padding-left: 10px;">
+                            ${examListHtml}
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 60px; text-align: center;">
+                        <div style="border-top: 1px solid #000; width: 200px; margin: 0 auto 10px auto;"></div>
+                        <p style="font-size: 14px; font-weight:bold;">Assinatura do Médico</p>
+                        <p style="font-size: 10px; color: #999;">Documento gerado digitalmente em ${new Date().toLocaleDateString('pt-BR')}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- FUNÇÃO DE DOWNLOAD DE PDF ---
+        async function generatePDFs() {
+            if (!lastPatientData) return;
+            const btn = document.getElementById('btn-pdf');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Processando...`;
+            btn.disabled = true;
+
+            try {
+                const generate = async (type, list, fname) => {
+                    if(!list.length) return;
+                    const wrapper = document.getElementById('pdf-content-wrapper');
+                    wrapper.innerHTML = buildReportHtml(type, lastPatientData, list);
+                    await new Promise(r => setTimeout(r, 100)); // Espera o HTML renderizar
+                    
+                    const canvas = await html2canvas(wrapper.firstElementChild, { scale: 2, useCORS: true });
+                    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                    const pdf = new jsPDF('p', 'mm', 'a4');
+                    const pdfW = 210;
+                    const imgProps = pdf.getImageProperties(imgData);
+                    const finalH = (imgProps.height * pdfW) / imgProps.width;
+                    
+                    pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, finalH);
+                    pdf.save(fname);
+                    wrapper.innerHTML = '';
+                };
+
+                // Gera sequencialmente para não sobrecarregar o browser
+                await generate('LAB', lastCategorizedPack.laboratoriais, `Pedido_Lab_${lastPatientData.nome}.pdf`);
+                await generate('IMG', lastCategorizedPack.imagem, `Pedido_Imagem_${lastPatientData.nome}.pdf`);
+                
+                if(lastCategorizedPack.outros.length) 
+                    await generate('OUTROS', lastCategorizedPack.outros, `Pedido_Outros_${lastPatientData.nome}.pdf`);
+
+            } catch (err) {
+                console.error(err);
+                alert("Erro ao gerar PDF: " + err.message);
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        // --- LÓGICA DE CATEGORIZAÇÃO DE EXAMES ---
+        function categorizarExames(exames) {
+            const r = { laboratoriais: [], imagem: [], outros: [] };
+            exames.forEach(e => {
+                const l = e.toLowerCase();
+                // Regex expandido para cobrir os exames novos
+                if (l.match(/hemograma|glicemia|tgo|tgp|ureia|creatinina|sódio|potássio|colesterol|ácido úrico|triglicérides|tsh|t4|psa|testosterona|fsh|lh|estradiol|progesterona|papanicolau|urina|urocultura|proteinúria|clearance|bnp|pth|gasometria|cálcio|fósforo|microalbuminúria|lipidograma|citopatológico/)) r.laboratoriais.push(e);
+                else if (l.match(/ultrasso|usg|mamografia|densitometria|eletro|ecocardiograma|holter|fundo de olho|raio-x|endoscopia|colonoscopia|teste ergométrico/)) r.imagem.push(e);
+                else r.outros.push(e);
+            });
+            return r;
+        }
+
+        // --- LÓGICA DE DECISÃO MÉDICA ---
+        function gerarPack(idade, sexo, grupo, medicamentos, doencas) {
+            let pack = [
+                "Hemograma completo", "Glicemia jejum", "TGO/TGP", "Ureia/Creatinina", 
+                "Sódio/Potássio", "Lipidograma completo", "TSH/T4 Livre"
+            ];
+
+            if (idade < 12) return ["Avaliação Pediátrica Global (Consultar Pediatra)"];
+
+            // Regras por Sexo e Idade
+            if (sexo === 'F') {
+                if (grupo === 'Jovem' || grupo === 'Adulto Jovem') {
+                    pack.push("Citopatológico (Preventivo)", "USG Pélvica/Transvaginal");
+                    if (idade >= 40) pack.push("Mamografia Bilateral");
+                } else if (grupo === 'Adulto') {
+                    pack.push("Citopatológico", "Mamografia", "Densitometria Óssea", "USG Transvaginal", "FSH/LH/Estradiol");
+                }
+            } else { // Masculino
+                if (idade >= 45 || grupo === 'Adulto') pack.push("PSA Total e Livre");
+                if (grupo === 'Adulto') pack.push("Testosterona Total/Livre");
+            }
+            
+            // Regras Gerais Adulto
+            if (grupo === 'Adulto') {
+                pack.push("ECG", "Ecocardiograma", "Colonoscopia (Rastreio)", "Endoscopia Digestiva Alta");
+            }
+
+            // Regras de Comorbidades
+            if (medicamentos === 'S') {
+                if (doencas.includes('Hipertensão')) pack.push("Teste Ergométrico", "Microalbuminúria", "Fundo de Olho");
+                if (doencas.includes('Diabetes')) pack.push("Hemoglobina Glicada", "Fundo de Olho", "Microalbuminúria");
+                if (doencas.includes('Cardiopatia')) pack.push("Ecocardiograma", "Holter 24h", "BNP");
+                if (doencas.includes('Doença Renal Crônica')) pack.push("PTH", "Cálcio/Fósforo", "Gasometria Venosa", "USG Rins e Vias");
+                
+                // NOVAS REGRAS SOLICITADAS
+                // 1. RX Tórax para Cardiopatia + Hipertensão (>45 anos)
+                if (doencas.includes('Cardiopatia') && doencas.includes('Hipertensão') && idade > 45) {
+                    pack.push("Raio-X de Tórax");
+                }
+                
+                // 2. Doença Renal (Adicionais)
+                if (doencas.includes('Doença Renal Crônica')) {
+                    pack.push("Ultrassom de Rins e Vias Urinárias", "Proteinúria 24h", "Clearance de Creatinina");
+                }
+                
+                // 3. Doenças Abdominais
+                if (doencas.includes('Doenças Abdominais')) {
+                    pack.push("Ultrassom de Abdome Total");
+                }
+            }
+
+            // Remove duplicatas e ordena
+            return [...new Set(pack)].sort();
+        }
+
+        // --- SUBMIT DO FORMULÁRIO ---
+        document.getElementById('health-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            window.toggleLoader(true);
+            document.getElementById('loader-text').textContent = "Gerando protocolo...";
+
+            try {
+                // Pequeno delay para efeito visual
+                await new Promise(r => setTimeout(r, 600));
+
+                const nome = document.getElementById('nome').value;
+                const idade = parseInt(document.getElementById('idade').value);
+                const sexo = document.getElementById('sexo').value;
+                const useMeds = document.querySelector('input[name="meds"]:checked').value === 'S';
+                
+                let doencasDisplay = "Nenhuma declarada";
+                let doencasArr = [];
+
+                if (useMeds) {
+                    document.querySelectorAll('#disease-section input:checked').forEach(c => {
+                        if(c.value !== 'Outras') doencasArr.push(c.value);
+                        else {
+                            const o = document.getElementById('outras_doencas_info').value;
+                            if(o) doencasArr.push(o);
+                        }
+                    });
+                    if (doencasArr.length > 0) doencasDisplay = doencasArr.join(', ');
+                }
+
+                let grupo = idade < 12 ? "Criança" : (idade <= 30 ? "Jovem" : (idade <= 50 ? "Adulto Jovem" : "Adulto"));
+                
+                const rawPack = gerarPack(idade, sexo, grupo, useMeds ? 'S' : 'N', doencasArr);
+                const catPack = categorizarExames(rawPack);
+
+                lastPatientData = { nome, idade, sexo, doencas_info_display: doencasDisplay };
+                lastCategorizedPack = catPack;
+
+                // 1. RENDERIZA OS DADOS NA TELA
+                document.getElementById('patient-summary').innerHTML = `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-gray-700">
+                        <p><strong>Paciente:</strong> <span class="text-black">${nome}</span></p>
+                        <p><strong>Idade/Sexo:</strong> <span class="text-black">${idade}a / ${sexo}</span></p>
+                        <p class="col-span-1 sm:col-span-2"><strong>Comorbidades:</strong> <span class="text-black">${doencasDisplay}</span></p>
+                    </div>`;
+
+                const makeList = (list, elId) => {
+                    const el = document.getElementById(elId);
+                    el.innerHTML = list.map(x => `<li class="flex items-center text-gray-800 py-1"><span class="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>${x}</li>`).join('');
+                };
+
+                makeList(catPack.laboratoriais, 'lab-list');
+                makeList(catPack.imagem, 'img-list');
+                
+                // Exibe apenas seções com conteúdo
+                document.getElementById('lab-list-container').classList.toggle('hidden', catPack.laboratoriais.length === 0);
+                document.getElementById('img-list-container').classList.toggle('hidden', catPack.imagem.length === 0);
+
+                const outrosContainer = document.getElementById('outros-list-container');
+                if(catPack.outros.length > 0) {
+                    outrosContainer.classList.remove('hidden');
+                    makeList(catPack.outros, 'outros-list');
+                } else {
+                    outrosContainer.classList.add('hidden');
+                }
+
+                document.getElementById('results-container').classList.remove('hidden');
+                document.getElementById('results-container').scrollIntoView({ behavior: 'smooth' });
+
+                // 2. SALVA NO BANCO DE DADOS EM SEGUNDO PLANO
+                if (window.salvarQuestionario) {
+                    window.salvarQuestionario(lastPatientData);
+                }
+
+            } catch (err) {
+                console.error("Erro geral:", err);
+                alert("Erro ao processar: " + err.message);
+            } finally {
+                window.toggleLoader(false);
+            }
+        });
+
+        // Mock CESS (Assinatura Digital)
+        window.simulateCESS = async () => {
+            const fb = document.getElementById('cess-feedback');
+            fb.classList.remove('hidden');
+            fb.innerHTML = '<span class="text-blue-400 font-bold">Iniciando comunicação segura...</span>';
+            await new Promise(r => setTimeout(r, 1000));
+            fb.innerHTML += '<br><span class="text-green-400">✓ Certificado Validado</span>';
+            await new Promise(r => setTimeout(r, 1000));
+            fb.innerHTML += '<br><span class="text-green-400 font-bold">✓ ASSINADO DIGITALMENTE.</span>';
+        };
+    </script>
+</body>
+</html>
